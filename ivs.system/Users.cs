@@ -13,10 +13,10 @@ namespace ivs.system
 {
     public partial class Users : Sample2
     {
-        int edit = 0; // this is used indification for save buttton .... what is want to save 
-        short Stat;
-        int UserID;
-        retrieval re = new retrieval();
+        private bool isEditMode = false;   // false = insert new, true = update
+        private int UserID;
+        private readonly retrieval re = new retrieval();
+
         public Users()
         {
             InitializeComponent();
@@ -24,108 +24,139 @@ namespace ivs.system
 
         private void Users_Load(object sender, EventArgs e)
         {
-            
             Mainclass.disable(LeftPanel);
-        //    re.showUser(UserdataGridView1, U_IdGv, U_NameGv, U_UsernameGv, U_EmailGv, passGv, U_StsGv);
         }
+
+        // -——— Buttons -———
+
         public override void AddBtn_Click(object sender, EventArgs e)
         {
             Mainclass.enable_reset(LeftPanel);
-            edit = 0;
-            
-        }
-
-        public override void SaveBtn_Click(object sender, EventArgs e)
-        {
-           if(U_UsernameTxt.Text == "") { U_UsernameErrorLbl.Visible = true; }else { U_UsernameErrorLbl.Visible = false; }
-            if (U_NameTxt.Text == "") { U_NameErrorLbl.Visible = true; } else { U_NameErrorLbl.Visible = false; }
-            if (U_EmailTxt.Text == "") { U_EmailErrorLbl.Visible = true; } else { U_EmailErrorLbl.Visible = false; }
-            if (U_PassTxt.Text == "") { U_PassErrorLbl.Visible = true; } else { U_PassErrorLbl.Visible = false; }
-            if (U_StatusDD.SelectedIndex == -1) { U_StatusErrorLbl.Visible = true; } else { U_StatusErrorLbl.Visible = false; }
-            if(U_StatusDD.SelectedIndex == 0)
-            {
-                Stat = 1; // its means user is active in database 1 == Active
-            }else if (U_StatusDD.SelectedIndex==1)
-            {
-                Stat = 0;// its means user is un active in database 0 == unActive
-            }
-            if (U_PassErrorLbl.Visible | U_UsernameErrorLbl.Visible | U_NameErrorLbl.Visible| U_EmailErrorLbl.Visible| U_StatusErrorLbl.Visible)
-            {
-                Mainclass.showMsg("hello All Filed is required", "Caption", "Error");
-            }
-            else
-            {
-                if (edit == 0) // insering new record of user 
-                {
-                    
-                    Insertion i = new Insertion();
-                    i.insertUser( U_NameTxt.Text,U_UsernameTxt.Text, U_EmailTxt.Text, U_PassTxt.Text , Stat);
-                    
-                } else if (edit == 1)
-                {
-                    DialogResult dr = MessageBox.Show("Are you sure Update your record", "Question", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-                   if(dr == DialogResult.Yes)
-                    {
-                        Updatation u = new Updatation();
-                        u.updateUser(UserID, U_NameTxt.Text, U_UsernameTxt.Text, U_EmailTxt.Text, U_PassTxt.Text, Stat);
-                        
-
-                    }
-                }
-               re.showUser(UserdataGridView1, U_IdGv, U_NameGv, U_UsernameGv, U_EmailGv, U_PassGv, U_StsGv);
-            }
-            Mainclass.disable_reset(LeftPanel);
-        }
-
-        public override void DelBtn_Click(object sender, EventArgs e)
-        {
-            DialogResult dr = MessageBox.Show("Are you sure Delect your record", "Question", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (dr == DialogResult.Yes)
-            {
-                Deletion delRecord = new Deletion();
-                delRecord.deleting(UserID, "st_deleteUser", "@id");
-            }
-            re.showUser(UserdataGridView1, U_IdGv, U_NameGv, U_UsernameGv, U_EmailGv, U_PassGv, U_StsGv);
-            Mainclass.disable(LeftPanel);
+            isEditMode = false;
         }
 
         public override void EditBtn_Click(object sender, EventArgs e)
         {
             Mainclass.enable(LeftPanel);
-            edit = 1;
+            isEditMode = true;
         }
-        public override void viewBtn_Click(object sender, EventArgs e)
+
+        public override void SaveBtn_Click(object sender, EventArgs e)
         {
-            re.showUser(UserdataGridView1, U_IdGv, U_NameGv, U_UsernameGv, U_EmailGv, U_PassGv, U_StsGv);
-        }
-        public override void searchtxt_TextChanged(object sender, EventArgs e)
-        {
-            if (searchtxt.Text != "")
+            if (HasInputErrors())
             {
-               re.showUser(UserdataGridView1, U_IdGv, U_NameGv, U_UsernameGv, U_EmailGv, U_PassGv, U_StsGv ,searchtxt.Text);
+                Mainclass.showMsg("hello All Filed is required", "Caption", "Error");
             }
             else
             {
-                re.showUser(UserdataGridView1, U_IdGv, U_NameGv, U_UsernameGv, U_EmailGv, U_PassGv, U_StsGv, searchtxt.Text);
+                if (isEditMode) UpdateUser();
+                else InsertUser();
+
+                RefreshGrid();
             }
+
+            Mainclass.disable_reset(LeftPanel);
         }
 
+        public override void DelBtn_Click(object sender, EventArgs e)
+        {
+            if (Confirm("Are you sure Delect your record"))
+            {
+                Deletion delRecord = new Deletion();
+                delRecord.deleting(UserID, "st_deleteUser", "@id");
+            }
+
+            RefreshGrid();
+            Mainclass.disable(LeftPanel);
+        }
+
+        public override void viewBtn_Click(object sender, EventArgs e)
+        {
+            RefreshGrid();
+        }
+
+        public override void searchtxt_TextChanged(object sender, EventArgs e)
+        {
+            re.showUser(UserdataGridView1, U_IdGv, U_NameGv, U_UsernameGv, U_EmailGv,
+                U_PassGv, U_StsGv, searchtxt.Text);
+        }
+
+        //  Save helpers 
+
+        private void InsertUser()
+        {
+            Insertion insertion = new Insertion();
+            insertion.insertUser(U_NameTxt.Text, U_UsernameTxt.Text, U_EmailTxt.Text,
+                U_PassTxt.Text, GetStatus());
+        }
+
+        private void UpdateUser()
+        {
+            if (!Confirm("Are you sure Update your record")) return;
+
+            Updatation updatation = new Updatation();
+            updatation.updateUser(UserID, U_NameTxt.Text, U_UsernameTxt.Text,
+                U_EmailTxt.Text, U_PassTxt.Text, GetStatus());
+        }
+
+        private short GetStatus()
+        {
+            return (short)(U_StatusDD.SelectedIndex == 0 ? 1 : 0);
+        }
+
+        //  Grid 
+
+        private void RefreshGrid()
+        {
+            re.showUser(UserdataGridView1, U_IdGv, U_NameGv, U_UsernameGv, U_EmailGv,
+                U_PassGv, U_StsGv);
+        }
 
         private void UserdataGridView1_CellClick_1(object sender, DataGridViewCellEventArgs e)
         {
-
             if (e.RowIndex != -1)
-            {
-                DataGridViewRow row = UserdataGridView1.Rows[e.RowIndex];
-                UserID = Convert.ToInt32(row.Cells["U_IdGv"].Value.ToString());
-                U_NameTxt.Text = row.Cells["U_NameGv"].Value.ToString();
-                U_UsernameTxt.Text = row.Cells["U_UsernameGv"].Value.ToString();
-                U_EmailTxt.Text = row.Cells["U_EmailGv"].Value.ToString();
-                U_PassTxt.Text = row.Cells["U_PassGv"].Value.ToString();
-                U_StatusDD.SelectedItem = row.Cells["U_StsGv"].Value.ToString();
+                FillForm(UserdataGridView1.Rows[e.RowIndex]);
 
-            }
             Mainclass.disable(LeftPanel);
+        }
+
+        private void FillForm(DataGridViewRow row)
+        {
+            UserID = Convert.ToInt32(CellText(row, "U_IdGv"));
+            U_NameTxt.Text = CellText(row, "U_NameGv");
+            U_UsernameTxt.Text = CellText(row, "U_UsernameGv");
+            U_EmailTxt.Text = CellText(row, "U_EmailGv");
+            U_PassTxt.Text = CellText(row, "U_PassGv");
+            U_StatusDD.SelectedItem = CellText(row, "U_StsGv");
+        }
+
+        private static string CellText(DataGridViewRow row, string column)
+        {
+            return row.Cells[column].Value.ToString();
+        }
+
+        private bool Confirm(string message)
+        {
+            return MessageBox.Show(message, "Question", MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question) == DialogResult.Yes;
+        }
+
+        //  Validation 
+
+        private bool HasInputErrors()
+        {
+            // Single | on purpose: every check must run so every label updates.
+            return ShowErrorIf(U_UsernameErrorLbl, U_UsernameTxt.Text == "")
+                 | ShowErrorIf(U_NameErrorLbl, U_NameTxt.Text == "")
+                 | ShowErrorIf(U_EmailErrorLbl, U_EmailTxt.Text == "")
+                 | ShowErrorIf(U_PassErrorLbl, U_PassTxt.Text == "")
+                 | ShowErrorIf(U_StatusErrorLbl, U_StatusDD.SelectedIndex == -1);
+        }
+
+        private static bool ShowErrorIf(Control errorLabel, bool hasError)
+        {
+            errorLabel.Visible = hasError;
+            return hasError;
         }
     }
 }
